@@ -3080,38 +3080,68 @@ fn a_boss_foot_beside_its_seam_and_a_slot_rests_on_the_slot_s_rim() {
     fixes();
     let height = 10.0;
     let cut = |a, b| boolean(a, b, BooleanOp::Subtract).unwrap().unwrap();
-    let check = |name: &str, side: &Body, boss: ([f64; 2], f64), rim: (f64, f64), r: f64| {
-        let ([cx, cy], rb) = boss;
-        for seam in [0.0, 90.0, 180.0, 270.0] {
-            let what = format!("{name}, r {r}, seam at {seam}");
-            let boss = seamed_cylinder(boss, seam, 0.0, height);
-            let b = boolean(side.copy().unwrap(), boss, BooleanOp::Union)
-                .unwrap()
-                .unwrap();
-            let (foot, bulge) = if name == "block" {
-                ((cx + (rb * rb - cy * cy).sqrt(), 0.0), None)
-            } else {
-                (circles_cross(([0.0; 2], 16.0), ([cx, cy], rb)), Some(16.0))
-            };
-            let v0 = b.volume(1e-9).unwrap();
-            let e = edge_at(&b, [foot.0, foot.1, height / 2.0]);
-            blend(&b, Blend::Round, &[e], &[r], &[], Corners::Filled)
-                .unwrap_or_else(|err| panic!("{what}: {err:?}"));
-            let report = b.check(CheckLevel::All).unwrap();
-            assert!(report.is_valid(), "{what}: {report}");
-            let added = b.volume(1e-9).unwrap() - v0;
-            let want = height * foot_round_on_rim_area(([cx, cy], rb), foot, rim, bulge, r);
-            assert!(
-                (added - want).abs() < 1e-6,
-                "{what}: adds {added}, not {want}"
-            );
-        }
-    };
+    let check =
+        |name: &str, seams: &[f64], side: &Body, boss: ([f64; 2], f64), rim: (f64, f64), r: f64| {
+            let ([cx, cy], rb) = boss;
+            for &seam in seams {
+                let what = format!("{name}, r {r}, seam at {seam}");
+                let boss = seamed_cylinder(boss, seam, 0.0, height);
+                let b = boolean(side.copy().unwrap(), boss, BooleanOp::Union)
+                    .unwrap()
+                    .unwrap();
+                let (foot, bulge) = if name == "block" {
+                    ((cx + (rb * rb - cy * cy).sqrt(), 0.0), None)
+                } else {
+                    (circles_cross(([0.0; 2], 16.0), ([cx, cy], rb)), Some(16.0))
+                };
+                let v0 = b.volume(1e-9).unwrap();
+                let e = edge_at(&b, [foot.0, foot.1, height / 2.0]);
+                blend(&b, Blend::Round, &[e], &[r], &[], Corners::Filled)
+                    .unwrap_or_else(|err| panic!("{what}: {err:?}"));
+                let report = b.check(CheckLevel::All).unwrap();
+                assert!(report.is_valid(), "{what}: {report}");
+                let added = b.volume(1e-9).unwrap() - v0;
+                let want = height * foot_round_on_rim_area(([cx, cy], rb), foot, rim, bulge, r);
+                assert!(
+                    (added - want).abs() < 1e-6,
+                    "{what}: adds {added}, not {want}"
+                );
+            }
+        };
+    let all = [0.0, 90.0, 180.0, 270.0];
     let block = make_box([-20.0, -20.0, 0.0], [40.0, 20.0, height]).unwrap();
     for (strip, r) in [(1.0, 2.0), (0.3, 1.0), (1.5, 3.0)] {
         let slot = make_box([3.0 + strip, -5.0, -1.0], [4.0, 6.0, height + 2.0]).unwrap();
         let side = cut(block.copy().unwrap(), slot);
-        check("block", &side, ([0.0, 0.1], 3.0), (3.0 + strip, 0.0), r);
+        check(
+            "block",
+            &all,
+            &side,
+            ([0.0, 0.1], 3.0),
+            (3.0 + strip, 0.0),
+            r,
+        );
+    }
+    // a block twice as tall as the boss and the slot: its side runs on above both to the far
+    // corner, sharp or rounded. Rounded, the side has a smooth far edge as well as the rim. Only
+    // with the seam beside the foot: elsewhere this round is refused
+    for rounded in [false, true] {
+        let block = make_box([-20.0, -20.0, 0.0], [40.0, 20.0, 2.0 * height]).unwrap();
+        if rounded {
+            let corner = edge_at(&block, [20.0, 0.0, height]);
+            blend(
+                &block,
+                Blend::Round,
+                &[corner],
+                &[3.0],
+                &[],
+                Corners::Filled,
+            )
+            .unwrap();
+        }
+        let slot = make_box([4.0, -5.0, -1.0], [4.0, 6.0, height + 2.0]).unwrap();
+        let side = cut(block, slot);
+        check("block", &[0.0], &side, ([0.0, 0.1], 3.0), (4.0, 0.0), 2.0);
     }
     let pocket = ([7.0, 15.0], 3.0);
     let side = cut(
@@ -3119,7 +3149,7 @@ fn a_boss_foot_beside_its_seam_and_a_slot_rests_on_the_slot_s_rim() {
         seamed_cylinder(pocket, 90.0, -1.0, height + 1.0),
     );
     let rim = circles_cross(pocket, ([0.0; 2], 16.0));
-    check("drum", &side, ([0.0, 15.8], 3.0), rim, 2.0);
+    check("drum", &all, &side, ([0.0, 15.8], 3.0), rim, 2.0);
 }
 
 /// The area a round `r` adds at the foot `foot` of the boss `boss` where its ball touches the

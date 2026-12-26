@@ -468,9 +468,9 @@ impl FilletSession<'_> {
         tangency: &mut Tangency,
     ) -> Result<Option<[Option<Rollover>; 2]>> {
         let [first, second] = inputs.faces;
-        let other = match closed {
-            [Some(_), None] => second,
-            [None, Some(_)] => first,
+        let (other, side) = match closed {
+            [Some(_), None] => (second, 1),
+            [None, Some(_)] => (first, 0),
             _ => return Ok(None),
         };
         if !sharp_far_edge(k, &*self.objects.target, inputs, &[other], tangency)? {
@@ -498,7 +498,7 @@ impl FilletSession<'_> {
             inputs,
             &[],
             &mut false,
-            LookFor::EdgeBesideRolled,
+            LookFor::EdgeBesideRolled(side),
             alone,
             tangency,
         )?;
@@ -1787,9 +1787,10 @@ enum LookFor {
     /// Onto a sharp far edge only: a lone round the closed form leaves unrolled
     /// ([`sharp_far_edge`]).
     EdgeOnly,
-    /// As [`Self::Any`], where the closed form rolls one side over a smooth far edge and the
-    /// other side's face has a sharp one ([`FilletSession::onto_edge_beside_rolled`]).
-    EdgeBesideRolled,
+    /// Onto a sharp far edge only on this side (0 or 1), as [`Self::Any`] on the other, which
+    /// the closed form rolls over a smooth far edge
+    /// ([`FilletSession::onto_edge_beside_rolled`]).
+    EdgeBesideRolled(usize),
 }
 
 /// The sides of a round whose ball's contact lies off its face at every section, with each
@@ -2031,8 +2032,8 @@ fn sides_wholly_off(
         }
     }
     // a face with a smooth far edge rolls over it; a sharp one is rolled onto only where it has none
-    for found in &mut candidates {
-        if look == LookFor::EdgeOnly {
+    for (side, found) in candidates.iter_mut().enumerate() {
+        if look == LookFor::EdgeOnly || look == LookFor::EdgeBesideRolled(side) {
             found.retain(|r| r.onto_edge);
         } else if found.iter().any(|r| !r.onto_edge) {
             found.retain(|r| !r.onto_edge);
@@ -2568,7 +2569,7 @@ fn carried_rolled(
     let past_its_face = match sides.look {
         LookFor::EdgeOnly => one_edge,
         // the closed form rolls the other side over a smooth edge, as if on one face (#41577)
-        LookFor::EdgeBesideRolled => onto_one_edge,
+        LookFor::EdgeBesideRolled(_) => onto_one_edge,
         LookFor::Any => false,
     };
     let fan_margin = if past_its_face
