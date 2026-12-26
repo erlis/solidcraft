@@ -312,10 +312,11 @@ pub fn emboss_project_pieces(body: &Body, face: usize, at: Vec3, plane: &Plane, 
                 return Err(refuse(ACROSS_AXIS));
             }
             let eps = 1e-9 * (1.0 + body.size());
-            // On a face of the wall: within its angles and heights, where its edges give them.
+            // On a face of the wall: within its angles, whole turns aside, and heights, where its
+            // edges give them.
             let on_wall = |(theta, height): (f64, f64)| {
                 angles.iter().zip(&heights).any(|(turn, along)| {
-                    turn.is_none_or(|(alo, ahi)| [theta - tau, theta, theta + tau].iter().any(|t| (alo - eps..=ahi + eps).contains(t)))
+                    turn.is_none_or(|(alo, ahi)| (theta - (alo - eps)).rem_euclid(tau) <= ahi - alo + 2.0 * eps)
                         && along.is_none_or(|(zl, zh)| (zl - eps..=zh + eps).contains(&height))
                 })
             };
@@ -4155,13 +4156,14 @@ mod tests {
             let wall = wall_of(body);
             // The wall ends 20 · 15° = 5.236 round from its middle.
             for depth in [0.5, -0.5] {
-                for x in [-8., 8., -4.5, 4.5] {
+                for x in [-8., 8., -4.5, 4.5, 4.5 + 2. * std::f64::consts::TAU * 20.] {
                     let e = emboss_project_face(body, wall, at, &sketch, &[square_at(x)], depth).map(|b| volume(&b) - volume(body));
                     let e = e.expect_err(&format!("{name}, square at {x}, depth {depth}: built")).to_string();
                     assert!(e.contains("not fitting the selected target face"), "{name}, {x}, {depth}: {e}");
                 }
             }
-            for x in [-3.5, 3.5] {
+            // Two whole turns round the axis lead to the same place.
+            for x in [-3.5, 3.5, 3.5 + 2. * std::f64::consts::TAU * 20.] {
                 let raised = emboss_project_face(body, wall, at, &sketch, &[square_at(x)], 0.5).unwrap();
                 let added = volume(&raised) - volume(body);
                 assert!((added - want).abs() < 1e-4 * want, "{name}, {x}: added {added}, want {want}");
