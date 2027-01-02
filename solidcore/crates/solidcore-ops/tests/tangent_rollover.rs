@@ -4991,6 +4991,18 @@ fn a_boss_foot_beside_its_seam_and_a_slot_rests_on_the_slot_s_rim() {
     );
     let rim = circles_cross(pocket, ([0.0; 2], 16.0));
     check("drum", &all, &side, ([0.0, 15.8], 3.0), rim, 2.0);
+    // a drum taller than the boss with a pocket on each side: its wall runs on above the boss from
+    // one foot to the other, and both pockets' rims are edges of it. The ball rests on the near
+    // one, not on the far one as its mirror image does
+    let mut side = seamed_cylinder(([0.0; 2], 16.0), 0.0, 0.0, 1.6 * height);
+    for x in [6.5, -6.5] {
+        let pocket = seamed_cylinder(([x, 15.0], 3.0), 0.0, -1.0, 1.6 * height + 1.0);
+        side = cut(side, pocket);
+    }
+    let rim = circles_cross(([6.5, 15.0], 3.0), ([0.0; 2], 16.0));
+    for r in [1.0, 2.0] {
+        check("drum", &all, &side, ([0.0, 16.0], 3.0), rim, r);
+    }
 }
 
 /// SolidCraft #43460: a boss's foot beside a slot or a block's end, rounded wider than the flat

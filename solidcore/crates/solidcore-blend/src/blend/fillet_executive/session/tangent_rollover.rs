@@ -3951,6 +3951,13 @@ fn carried_rolled(
                     return Ok(false);
                 };
                 let contact = slot.surface.surface.base_point_extending_for_call(k, uv)?;
+                // a ball on the other side of the round's edge is another round's: past a boss,
+                // its mirror image rests on the rim of the opening there
+                if let Some(t) = t {
+                    if behind_own_edge(k, target, inputs, rail, &sides.curve, t, contact)? {
+                        return Ok(false);
+                    }
+                }
                 // a swept pipe's fan is the faces' at the edge's middle carried along it, so
                 // the ball is held to the faces' own normals at its contact instead; a torus's
                 // or a cylinder's fan is the faces' all along
@@ -4059,6 +4066,41 @@ fn carried_rolled(
         }
     }
     Ok(true)
+}
+
+/// Whether `contact`, of side `rail`'s ball in the section at `t` on the round's edge `curve`,
+/// lies behind that edge, away from the face on that side: measured along the face's direction
+/// into itself at the edge, farther back than the body's tolerance. The round of this edge never
+/// does. The ball is solved in the whole plane of the section, and the face may run on round a
+/// boss to its other foot: the ball there touches the same two surfaces, and an edge of the same
+/// face. `false` where the edge gives no such direction.
+///
+/// # Errors
+/// Those of the evaluations.
+fn behind_own_edge(
+    k: &Kernel,
+    target: &mut Brep,
+    inputs: &Inputs,
+    rail: usize,
+    curve: &Curve,
+    t: f64,
+    contact: Point3,
+) -> Result<bool> {
+    let Some(&face) = inputs.faces.get(rail) else {
+        return Ok(false);
+    };
+    let Some(into) = crate::blend::fillet_tangent_rollover::face_binormal(
+        k,
+        target,
+        inputs.edge,
+        face,
+        t,
+    )?
+    else {
+        return Ok(false);
+    };
+    let at = curve.evaluate_point(k, t)?;
+    Ok((contact - at).dot(into) < -target.tolerance())
 }
 
 /// Whether a sharp edge `rollovers` rolls onto has a vertex of the round's own edge: the face
